@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Homs GameStore — مخزون وديون</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #141b29;
+      --card-2: #1b2436;
+      --text: #eef2ff;
+      --muted: #9aa7c2;
+      --accent: #7c5cff;
+      --ok: #16a34a;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --border: rgba(255,255,255,0.09);
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    header {
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(11,15,23,0.92); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .brand { font-weight: 700; font-size: 16px; }
+    .actions { display: flex; gap: 6px; }
+    button, input, select, textarea {
+      background: var(--card-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; font-size: 14px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); border-color: transparent; }
+    button.danger { background: rgba(220,38,38,0.2); border-color: rgba(220,38,38,0.5); color: #fecaca; }
+    main { padding: 14px; max-width: 900px; margin: 0 auto; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px; margin-bottom: 12px;
+    }
+    .kpi-label { color: var(--muted); font-size: 12px; }
+    .kpi-val { font-size: 22px; font-weight: 800; margin-top: 4px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700;
+    }
+    .b-ok { background: rgba(22,163,74,0.2); color: #86efac; }
+    .b-warn { background: rgba(217,119,6,0.2); color: #fcd34d; }
+    .b-done { background: rgba(124,92,255,0.22); color: #c4b5fd; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row > * { flex: 1 1 140px; }
+    .item {
+      border-top: 1px solid var(--border); padding: 10px 0;
+      display: flex; justify-content: space-between; gap: 10px; align-items: center;
+    }
+    .item:first-child { border-top: 0; }
+    .muted { color: var(--muted); font-size: 12px; }
+    nav.bottom {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
+      background: #101622; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(3, 1fr); padding: 6px;
+    }
+    nav.bottom button {
+      background: transparent; border: 0; border-radius: 10px;
+      padding: 10px 6px; color: var(--muted);
+    }
+    nav.bottom button.active { background: var(--card-2); color: var(--text); }
+    .hidden { display: none; }
+    #lockScreen {
+      position: fixed; inset: 0; z-index: 50;
+      background: var(--bg); display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .lock-box { width: 100%; max-width: 360px; }
+    .msg { font-size: 12px; color: #fca5a5; min-height: 18px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+
+  <div id="lockScreen" class="hidden">
+    <div class="card lock-box">
+      <h3 style="margin:0 0 6px;">قفل Homs GameStore</h3>
+      <div class="muted" style="margin-bottom:10px;">أدخل رمز PIN المحلي لفتح البيانات</div>
+      <input id="pinInput" type="password" inputmode="numeric" placeholder="رمز PIN" style="width:100%; margin-bottom:8px;" />
+      <button class="primary" style="width:100%;" onclick="unlockApp()">فتح</button>
+      <div id="lockMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <header>
+    <div class="brand">Homs GameStore</div>
+    <div class="actions">
+      <button onclick="toggleLockModal()">PIN</button>
+      <button onclick="exportEncrypted()">تصدير مشفر</button>
+      <button onclick="document.getElementById('importFile').click()">استيراد</button>
+      <input id="importFile" type="file" accept=".json,.enc,.txt" class="hidden" onchange="importEncrypted(event)" />
+    </div>
+  </header>
+
+  <main>
+    <!-- تبويب المخزون -->
+    <section id="tab-inv">
+      <div class="grid-2">
+        <div class="card"><div class="kpi-label">متوفر</div><div id="kAvail" class="kpi-val">0</div></div>
+        <div class="card"><div class="kpi-label">محجوز</div><div id="kHold" class="kpi-val">0</div></div>
+        <div class="card"><div class="kpi-label">مباع</div><div id="kSold" class="kpi-val">0</div></div>
+        <div class="card"><div class="kpi-label">قيمة المتوفر ($)</div><div id="kVal" class="kpi-val">0</div></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;">إضافة أصل رقمي</h3>
+        <div class="row">
+          <input id="invTitle" placeholder="الاسم (مثال: Game Pass / Key)" />
+          <select id="invType">
+            <option value="حساب">حساب</option>
+            <option value="مفتاح">مفتاح</option>
+            <option value="V-Bucks">V-Bucks</option>
+            <option value="VPN Config">VPN Config</option>
+          </select>
+          <input id="invPrice" type="number" step="0.01" placeholder="السعر $" />
+          <select id="invStatus">
+            <option value="available">متوفر</option>
+            <option value="reserved">محجوز</option>
+            <option value="sold">مباع</option>
+          </select>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <input id="invSecret" placeholder="بيانات الدخول أو الكود (محلي فقط)" />
+          <button class="primary" onclick="addInv()">إضافة</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 8px;">العناصر</h3>
+        <div id="invList"></div>
+      </div>
+    </section>
+
+    <!-- تبويب المحفظة -->
+    <section id="tab-wallet" class="hidden">
+      <div class="card">
+        <h3 style="margin:0 0 8px;">مراقبة SafePal (قراءة فقط / يدوي)</h3>
+        <div class="row">
+          <input id="walletAddr" placeholder="عنوان المحفظة (BEP20 / Polygon)" />
+          <input id="walletBal" type="number" step="0.01" placeholder="الرصيد USDT" />
+          <button class="primary" onclick="saveWallet()">حفظ</button>
+        </div>
+        <div id="walletSummary" class="muted" style="margin-top:10px;"></div>
+      </div>
+    </section>
+
+    <!-- تبويب الديون والأرباح -->
+    <section id="tab-debts" class="hidden">
+      <div class="grid-2">
+        <div class="card"><div class="kpi-label">إجمالي الديون ($)</div><div id="kDebt" class="kpi-val">0</div></div>
+        <div class="card"><div class="kpi-label">الأرباح المسجلة ($)</div><div id="kProfit" class="kpi-val">0</div></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;">تسجيل دين أو ربح</h3>
+        <div class="row">
+          <input id="txPerson" placeholder="الاسم / الملاحظة" />
+          <select id="txKind">
+            <option value="debt">دين على زبون/شريك</option>
+            <option value="profit">ربح محقق</option>
+          </select>
+          <input id="txAmt" type="number" step="0.01" placeholder="المبلغ $" />
+          <button class="primary" onclick="addTx()">حفظ</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 8px;">السجل</h3>
+        <div id="txList"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom">
+    <button id="btn-inv" class="active" onclick="switchTab('inv')">المخزون</button>
+    <button id="btn-wallet" onclick="switchTab('wallet')">المحفظة</button>
+    <button id="btn-debts" onclick="switchTab('debts')">الديون والأرباح</button>
+  </nav>
+
+  <script>
+    const STORAGE_KEY = "homs_gs_state_v1";
+    let state = loadState();
+
+    function defaultState() {
+      return {
+        pinHash: null,
+        inv: [],
+        tx: [],
+        wallet: { addr: "", balance: 0 }
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? { ...defaultState(), ...JSON.parse(raw) } : defaultState();
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    async function sha256Hex(text) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function checkLock() {
+      if (state.pinHash) {
+        document.getElementById("lockScreen").classList.remove("hidden");
+      }
+    }
+
+    async function unlockApp() {
+      const pin = document.getElementById("pinInput").value.trim();
+      const h = await sha256Hex(pin);
+      if (h === state.pinHash) {
+        document.getElementById("lockScreen").classList.add("hidden");
+        document.getElementById("lockMsg").textContent = "";
+      } else {
+        document.getElementById("lockMsg").textContent = "رمز PIN غير صحيح";
+      }
+    }
+
+    async function toggleLockModal() {
+      const next = prompt(state.pinHash ? "أدخل PIN جديد (أو اتركه فارغاً لإلغاء القفل):" : "عيّن رمز PIN محلي:");
+      if (next === null) return;
+      state.pinHash = next.trim() ? await sha256Hex(next.trim()) : null;
+      saveState();
+      alert(state.pinHash ? "تم تفعيل القفل" : "تم إلغاء القفل");
+    }
+
+    function switchTab(name) {
+      ["inv", "wallet", "debts"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+        document.getElementById("btn-" + t).classList.toggle("active", t === name);
+      });
+    }
+
+    function addInv() {
+      const title = document.getElementById("invTitle").value.trim();
+      const type = document.getElementById("invType").value;
+      const price = parseFloat(document.getElementById("invPrice").value) || 0;
+      const status = document.getElementById("invStatus").value;
+      const secret = document.getElementById("invSecret").value.trim();
+      if (!title) return alert("اكتب اسم العنصر");
+      state.inv.unshift({ id: Date.now(), title, type, price, status, secret });
+      document.getElementById("invTitle").value = "";
+      document.getElementById("invPrice").value = "";
+      document.getElementById("invSecret").value = "";
+      saveState();
+    }
+
+    function cycleStatus(id) {
+      const order = ["available", "reserved", "sold"];
+      const item = state.inv.find(x => x.id === id);
+      if (!item) return;
+      item.status = order[(order.indexOf(item.status) + 1) % order.length];
+      saveState();
+    }
+
+    function delInv(id) {
+      state.inv = state.inv.filter(x => x.id !== id);
+      saveState();
+    }
+
+    function saveWallet() {
+      state.wallet.addr = document.getElementById("walletAddr").value.trim();
+      state.wallet.balance = parseFloat(document.getElementById("walletBal").value) || 0;
+      saveState();
+    }
+
+    function addTx() {
+      const person = document.getElementById("txPerson").value.trim();
+      const kind = document.getElementById("txKind").value;
+      const amount = parseFloat(document.getElementById("txAmt").value) || 0;
+      if (!person || amount <= 0) return alert("أدخل الاسم والمبلغ");
+      state.tx.unshift({ id: Date.now(), person, kind, amount });
+      document.getElementById("txPerson").value = "";
+      document.getElementById("txAmt").value = "";
+      saveState();
+    }
+
+    function delTx(id) {
+      state.tx = state.tx.filter(x => x.id !== id);
+      saveState();
+    }
+
+    async function deriveKey(password, salt) {
+      const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+      return crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt, iterations: 150000, hash: "SHA-256" },
+        base,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    async function exportEncrypted() {
+      const pass = prompt("كلمة مرور لتشفير النسخة الاحتياطية (AES-256-GCM):");
+      if (!pass) return;
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveKey(pass, salt);
+      const cipher = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv },
+        key,
+        new TextEncoder().encode(JSON.stringify(state))
+      );
+      const payload = {
+        v: 1,
+        salt: [...salt],
+        iv: [...iv],
+        data: [...new Uint8Array(cipher)]
+      };
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "homs_gamestore_backup.enc.json";
+      a.click();
+    }
+
+    async function importEncrypted(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const pass = prompt("أدخل كلمة مرور فك التشفير:");
+      if (!pass) return;
+      try {
+        const p = JSON.parse(await file.text());
+        const key = await deriveKey(pass, new Uint8Array(p.salt));
+        const plain = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: new Uint8Array(p.iv) },
+          key,
+          new Uint8Array(p.data)
+        );
+        state = { ...defaultState(), ...JSON.parse(new TextDecoder().decode(plain)) };
+        saveState();
+        alert("تم الاستيراد بنجاح");
+      } catch {
+        alert("فشل فك التشفير أو الملف غير صالح");
+      }
+      ev.target.value = "";
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    function render() {
+      const avail = state.inv.filter(x => x.status === "available");
+      const hold = state.inv.filter(x => x.status === "reserved");
+      const sold = state.inv.filter(x => x.status === "sold");
+      document.getElementById("kAvail").textContent = avail.length;
+      document.getElementById("kHold").textContent = hold.length;
+      document.getElementById("kSold").textContent = sold.length;
+      document.getElementById("kVal").textContent = avail.reduce((s, x) => s + (x.price || 0), 0).toFixed(2);
+
+      const statusMap = {
+        available: ["متوفر", "b-ok"],
+        reserved: ["محجوز", "b-warn"],
+        sold: ["مباع", "b-done"]
+      };
+
+      document.getElementById("invList").innerHTML = state.inv.length ? state.inv.map(x => {
+        const [label, cls] = statusMap[x.status] || ["متوفر", "b-ok"];
+        return `
+          <div class="item">
+            <div>
+              <div><strong>${esc(x.title)}</strong> <span class="badge ${cls}">${label}</span></div>
+              <div class="muted">${esc(x.type)} • $${(x.price || 0).toFixed(2)}${x.secret ? " • " + esc(x.secret) : ""}</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button onclick="cycleStatus(${x.id})">تبديل</button>
+              <button class="danger" onclick="delInv(${x.id})">حذف</button>
+            </div>
+          </div>`;
+      }).join("") : `<div class="muted">لا يوجد عناصر بعد</div>`;
+
+      document.getElementById("walletAddr").value = state.wallet.addr || "";
+      document.getElementById("walletBal").value = state.wallet.balance || "";
+      document.getElementById("walletSummary").textContent =
+        state.wallet.addr ? `العنوان: ${state.wallet.addr} — الرصيد: ${Number(state.wallet.balance || 0).toFixed(2)} USDT` : "لم يتم حفظ عنوان بعد.";
+
+      const debt = state.tx.filter(x => x.kind === "debt").reduce((s, x) => s + x.amount, 0);
+      const profit = state.tx.filter(x => x.kind === "profit").reduce((s, x) => s + x.amount, 0);
+      document.getElementById("kDebt").textContent = debt.toFixed(2);
+      document.getElementById("kProfit").textContent = profit.toFixed(2);
+
+      document.getElementById("txList").innerHTML = state.tx.length ? state.tx.map(x => `
+        <div class="item">
+          <div>
+            <div><strong>${esc(x.person)}</strong> <span class="badge ${x.kind === "debt" ? "b-warn" : "b-ok"}">${x.kind === "debt" ? "دين" : "ربح"}</span></div>
+            <div class="muted">$${x.amount.toFixed(2)}</div>
+          </div>
+          <button class="danger" onclick="delTx(${x.id})">حذف</button>
+        </div>
+      `).join("") : `<div class="muted">لا توجد قيود بعد</div>`;
+    }
+
+    render();
+    checkLock();
+  </script>
+</body>
+</html>
